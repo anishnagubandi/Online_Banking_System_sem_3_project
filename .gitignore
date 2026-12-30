@@ -34,3 +34,7 @@ build/
 target/
 .idea/
 *.class
+
+### Local Secrets & Config ###
+src/main/resources/application.properties
+src/main/resources/application-*.properties

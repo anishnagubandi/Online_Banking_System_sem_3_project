@@ -66,14 +66,14 @@ public class AdminDAOJDBCImplementation implements AdminDAO{
     @Override
     public List<Customer> getAllCustomers() {
         //return all the customer from customers table.
-        String printCustomers="Select c.customerId,u.username,c.balance from Customer c join User u on c.userId=u.userId LIMIT=?";
+        String printCustomers="Select c.customerId,u.username,c.balance from Customer c join User u on c.userId=u.userId LIMIT ?";
         List<Customer>customers=new ArrayList<>();
         try(Connection conn=dbConnecter.createConnection();){
             try(PreparedStatement psPrintCustomers=conn.prepareStatement(printCustomers)){
                 psPrintCustomers.setInt(1,50);
                 ResultSet rsPrintCustomers=psPrintCustomers.executeQuery();
-                Customer c=new Customer();
                 while(rsPrintCustomers.next()){
+                    Customer c=new Customer();
                     c.setCustomerId(rsPrintCustomers.getLong("customerId"));
                     c.setUsername(rsPrintCustomers.getString("username"));
                     c.setBalance(rsPrintCustomers.getDouble("balance"));

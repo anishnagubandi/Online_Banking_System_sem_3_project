@@ -23,12 +23,17 @@ public class customerController {
     }
 
     //CREATING A CUSTOMER.
-    @PostMapping
+    @PostMapping("/register")
     public ResponseEntity<Customer> createCustomer(@RequestBody Customer customer){
         Customer createdCustomer=customerService.createCustomer(customer);
         return new ResponseEntity<>(createdCustomer, HttpStatus.CREATED);
     }
 
+    //method to LOG IN
+    @PostMapping("/login")
+    public String login(@RequestBody Customer customer){
+        return customerService.verifyLogin(customer);
+    }
     //DELETE METHODS.
 
     //DELETING A CUSTOMER ALONG WITH CUSTOMER HISTORY.

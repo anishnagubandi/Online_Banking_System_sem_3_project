@@ -1,6 +1,8 @@
 package com.banking.OnlineBankingSystem.model;
 
 public abstract class User {
+    private int userId;
+
     protected String username;//name of the account holder.
     protected String password;//password of the user.
     protected String role; //can be a customer or a admin.
@@ -11,6 +13,14 @@ public abstract class User {
         this.username=username;
         this.password=password;
         this.role=role;
+    }
+
+    public int getUserId() {
+        return this.userId;
+    }
+
+    public void setUserId(int userId) {
+        this.userId = userId;
     }
 
     public String getUsername(){
