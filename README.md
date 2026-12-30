@@ -1,5 +1,10 @@
 # Online Banking System
 
+A Spring Boot–based **Online Banking System** that supports two user roles: **Customer** and **Admin**.  
+The project is structured using a clean 4-layer architecture (**Model, Controller, Service, DAO**) and uses **JDBC with MySQL** alongside **Spring Security 6 (BCrypt + JWT)**.
+
+---
+
 ## Users
 
 - **Customer**
@@ -9,66 +14,137 @@
 
 ## Features
 
+### Customer Services
+- Register a new customer account (`POST /customer/register`)
+- Log in and obtain a JWT token (`POST /customer/login`)
+- View customer details by ID
+- Delete customer account
+- Update account password
+- Deposit money
+- Withdraw money (with balance checks)
+- Raise loan requests
+- Raise credit card requests
 
+### Admin Services
+- View all customer details
+- View deposit history
+- View withdrawal history
+- Approve loan/credit card requests
+- Reject loan/credit card requests
 
-## Setup & Configuration
+---
 
-1. **Create the MySQL database:**
-   Run [create.sql](src/main/resources/create.sql) in MySQL to create the `bankingdb` schema and tables.
-2. **Configure local credentials (ignored by Git):**
-   - Copy `src/main/resources/application.properties.example` to `src/main/resources/application.properties`.
-   - Set your MySQL credentials (`spring.datasource.url`, `spring.datasource.username`, `spring.datasource.password`) and a strong `jwt.secret`.
-   - *(Alternatively, you can provide `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` as environment variables.)*
-3. **Run the application:**
-   Start `OnlineBankingSystemApplication` (runs on `http://localhost:8084`).
+## Architecture & Evolution
+
+This project follows a **4-layer architecture**:
+
+1. **Model** – Entity/data classes (`User`, `Customer`, `Admin`, `Deposit`, `Withdraw`, `serviceRequest`, `UserPrincipal`)
+2. **Controller** – REST API handling (`customerController`, `AdminController`, `loginController`)
+3. **Service** – Business logic, authentication, and JWT handling (`customerService`, `AdminService`, `MyUserDetailsService`, `JWTService`)
+4. **DAO** – Data access and database operations (`customerDAOJDBCImplementation`, `AdminDAOJDBCImplementation`, `userDAO`, `databaseConnection`)
+
+### Storage & Security Evolution
+- **v1 (Initial):** Started with the JSON file implementations (`customerDAOFileImplementation`, `AdminDAOFileImplementation`).
+- **v2 (Interchangeable Storage):** Added MySQL JDBC implementations (`customerDAOJDBCImplementation`, `AdminDAOJDBCImplementation`) behind the `customerDAO` and `AdminDAO` interfaces so either file or database storage could be swapped using `@Primary`.
+- **Latest Version (Database + BCrypt + JWT):** Added BCrypt password hashing and stateless JWT authentication (`userDAO`, `MyUserDetailsService`, `JWTService`, `JwtFilter`), built specifically for the active `@Primary` MySQL JDBC backend.
+
+---
 
 ## Authentication & Security
 
 - **Stateless Spring Security 6** with `BCryptPasswordEncoder` password hashing and MySQL-backed user lookup (`userDAO` + `MyUserDetailsService` + `UserPrincipal`).
 - **JWT Authentication (`jjwt`):** Register via `POST /customer/register` and log in via `POST /customer/login` to receive a signed JWT, then send `Authorization: Bearer <token>` to access protected endpoints.
-- See [TESTING.md](TESTING.md) for full endpoint examples and automated test details.
-
-## API endpoints used for customer related data and services.
-
-- **POST** - `/customer/register` - for creating/registering a new customer.
-
-- **POST** - `/customer/login` - for authenticating a customer and receiving a JWT token.
-
-- **DELETE** - `/customer/delete/{customerId}` - for deleting a customer account along with customer history.
-
-
-
-
-
-
-
 
 ---
 
+## Tech Stack
 
-
-
-
-
-
-
-- **Mitansh Shringi** — Handled the Controller and Service components of the Admin.
-
-- **Muawiyah Surve** — Handled the logic of sending loanRequest and creditCardrequests.
-
-- **Anish Nagubandi** — Handled the Model part and the Controller, Service parts of the Customer.
+- Java 21
+- Spring Boot 3.5.8
+- Spring Security 6 & `jjwt`
+- Maven
+- JDBC & MySQL
+- JUnit 5 & MockMvc
+- Lombok
 
 ---
 
-## Storage & Architecture Evolution
+## Setup & Run
 
-- **v1 (Initial):** Started with the JSON file implementations (`customerDAOFileImplementation`, `AdminDAOFileImplementation`).
-- **v2 (Interchangeable Storage):** Added MySQL JDBC implementations (`customerDAOJDBCImplementation`, `AdminDAOJDBCImplementation`) behind the `customerDAO` and `AdminDAO` interfaces so either file or database storage could be swapped using `@Primary`.
-- **Latest Version (Database + BCrypt + JWT):** Added BCrypt password hashing and JWT authentication (`userDAO`, `MyUserDetailsService`, `JWTService`, `JwtFilter`), which are built specifically for the MySQL database implementation (now the active `@Primary` backend).
+### 1) Prerequisites
+- Java 21
+- Maven 3.8+
+- MySQL 8+
 
-## Legacy JSON Files (v1)
+### 2) Clone Repository
+```bash
+git clone https://github.com/anishnagubandi/Online_Banking_System_sem_3_project.git
+cd Online_Banking_System_sem_3_project
+```
 
+### 3) Create the MySQL Database
+Run `src/main/resources/create.sql` in MySQL to create the `bankingdb` schema and tables.
 
+### 4) Configure Local Credentials (Ignored by Git)
+- Copy `src/main/resources/application.properties.example` to `src/main/resources/application.properties`.
+- Set your MySQL credentials (`spring.datasource.url`, `spring.datasource.username`, `spring.datasource.password`) and a strong `jwt.secret`.
+- *(Alternatively, you can provide `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` as environment variables—`databaseConnection.java` reads from both without hardcoding secrets.)*
 
+### 5) Build and Run
+```bash
+./mvnw clean install
+./mvnw spring-boot:run
+```
 
+Base URL:  
+`http://localhost:8084/`
 
+---
+
+## API Endpoints
+
+### Customer APIs
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| POST | `/customer/register` | Public | Register a new customer (BCrypt password) |
+| POST | `/customer/login` | Public | Authenticate customer and return a JWT token |
+| DELETE | `/customer/delete/{customerId}` | JWT / Basic | Delete customer account and history |
+| GET | `/customer/id/{customerId}` | JWT / Basic | Get customer details by ID |
+| PUT | `/customer/id/{customerId}/{oldPassword}/{newPassword}` | JWT / Basic | Update customer password |
+| PUT | `/customer/deposit/{customerId}` | JWT / Basic | Deposit money |
+| PUT | `/customer/withdraw/{customerId}` | JWT / Basic | Withdraw money |
+| POST | `/customer/request/loan/{customerId}` | JWT / Basic | Create loan request |
+| POST | `/customer/request/creditcard/{customerId}` | JWT / Basic | Create credit card request |
+
+### Admin APIs
+
+| Method | Endpoint | Auth | Description |
+|---|---|---|---|
+| GET | `/admin/customerDetails` | JWT / Basic | Get all customer details |
+| GET | `/admin/deposits` | JWT / Basic | Get deposit history |
+| GET | `/admin/withdrawals` | JWT / Basic | Get withdrawal history |
+| PUT | `/admin/approve/{customerId}/{requestType}/{requestId}` | JWT / Basic | Approve loan/credit card request |
+| PUT | `/admin/reject/{customerId}/{requestType}/{requestId}` | JWT / Basic | Reject loan/credit card request |
+
+---
+
+## Testing
+
+For detailed API endpoint testing notes, sample JSON payloads, and automated `MockMvc` test descriptions, refer to [TESTING.md](TESTING.md).
+
+---
+
+## Collaborators
+
+- **Mitansh Shringi** — Admin Controller and Service components  
+- **Muawiyah Surve** — Loan and Credit Card request logic  
+- **Anish Nagubandi** — Model layer, Customer Controller/Service components, JDBC integration, and Spring Security (BCrypt + JWT)
+
+---
+
+## Demo Video (Old JSON-Only Version)
+
+The following demo was recorded for the **earlier file-based implementation (JSON storage only)**, before JDBC + MySQL and Spring Security integration:
+
+`https://1drv.ms/v/c/cbfad922f512e4f1/IQCxQNU3AjEJSbunf8RlAFCaATIithbz6C5ljlMyZ92mdkk?e=xlZTgM`
