@@ -45,6 +45,7 @@ public class securityConfig {
                 .requestMatchers("/customer/login",
                         "/customer/register")
                 .permitAll()
+                .requestMatchers("/admin/**").hasAuthority("Admin")
                 .anyRequest().authenticated());
         // now if you only write the above two lines.you will get ACCESS DENIED HTTP403
         // ERROR.

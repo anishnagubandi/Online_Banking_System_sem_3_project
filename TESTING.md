@@ -139,7 +139,9 @@
 
 ## Automated Tests (`src/test/java/com/banking/OnlineBankingSystem/`)
 
-The project includes automated JUnit 5 tests that can be run from your IDE (with MySQL `bankingdb` running and the schema from `src/main/resources/create.sql` loaded):
+**Prerequisite:** Start your MySQL server first (if using WSL: `wsl -u root service mysql start`) and make sure the `bankingdb` schema from `src/main/resources/create.sql` is loaded.
+
+The project includes automated JUnit 5 tests that can be run from your IDE:
 
 1. **`BankingApiEndpointsTests.java`** *(Spring Boot `@SpringBootTest` + `MockMvc` Integration Tests)*
    - `unauthenticatedRequestReturns401`: Verifies an unauthenticated `GET /` request is rejected with `401 Unauthorized`.

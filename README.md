@@ -82,8 +82,9 @@ git clone https://github.com/anishnagubandi/Online_Banking_System_sem_3_project.
 cd Online_Banking_System_sem_3_project
 ```
 
-### 3) Create the MySQL Database
-Run `src/main/resources/create.sql` in MySQL to create the `bankingdb` schema and tables.
+### 3) Start MySQL & Create the Database
+- Make sure your MySQL server is running first (if using WSL: `wsl -u root service mysql start`).
+- Run `src/main/resources/create.sql` in MySQL to create the `bankingdb` schema and tables.
 
 ### 4) Configure Local Credentials (Ignored by Git)
 - Copy `src/main/resources/application.properties.example` to `src/main/resources/application.properties`.

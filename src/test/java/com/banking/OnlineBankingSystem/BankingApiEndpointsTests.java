@@ -2,6 +2,7 @@ package com.banking.OnlineBankingSystem;
 
 import com.banking.OnlineBankingSystem.DAO.customerDAO;
 import com.banking.OnlineBankingSystem.DAO.databaseConnection;
+import com.banking.OnlineBankingSystem.DAO.userDAO;
 import com.banking.OnlineBankingSystem.model.Customer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,6 +13,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -40,27 +42,49 @@ class BankingApiEndpointsTests {
         @Autowired
         private MockMvc mockMvc;
 
-        @Autowired
-        private customerDAO customerDAO;
+    @Autowired
+    private customerDAO customerDAO;
 
-        @Autowired
-        private ObjectMapper objectMapper;
+    @Autowired
+    private userDAO userDAO;
 
-        private final List<Long> createdCustomerIds = new ArrayList<>();
+    @Autowired
+    private ObjectMapper objectMapper;
 
-        @AfterEach
-        void cleanupTestCustomers() {
-                for (Long id : createdCustomerIds) {
-                        try {
-                                if (customerDAO.isCustomerValid(id)) {
-                                        customerDAO.deleteCustomer(id);
-                                }
-                        } catch (Exception ignored) {
-                                // Best-effort cleanup
-                        }
+    private final List<Long> createdCustomerIds = new ArrayList<>();
+    private final List<Integer> createdAdminUserIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanupTestCustomers() {
+        for (Long id : createdCustomerIds) {
+            try {
+                if (customerDAO.isCustomerValid(id)) {
+                    customerDAO.deleteCustomer(id);
                 }
-                createdCustomerIds.clear();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
+        createdCustomerIds.clear();
+
+        if (!createdAdminUserIds.isEmpty()) {
+            databaseConnection db = new databaseConnection();
+            try (Connection conn = db.createConnection()) {
+                for (Integer userId : createdAdminUserIds) {
+                    try (PreparedStatement psAdmin = conn.prepareStatement("DELETE FROM Admin WHERE userId = ?");
+                         PreparedStatement psUser = conn.prepareStatement("DELETE FROM User WHERE userId = ?")) {
+                        psAdmin.setInt(1, userId);
+                        psAdmin.executeUpdate();
+                        psUser.setInt(1, userId);
+                        psUser.executeUpdate();
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            createdAdminUserIds.clear();
+        }
+    }
 
         private String basicAuth(String username, String rawPassword) {
                 String token = Base64.getEncoder()
@@ -76,6 +100,21 @@ class BankingApiEndpointsTests {
                         createdCustomerIds.add(dbCustomerId);
                 }
                 return dbCustomerId;
+        }
+
+        private void createSeedAdmin(String username, String rawPassword) throws Exception {
+                databaseConnection db = new databaseConnection();
+                String hashedPassword = new BCryptPasswordEncoder(12).encode(rawPassword);
+                try (Connection conn = db.createConnection()) {
+                        int userId = userDAO.createUser(conn, username, hashedPassword, "Admin");
+                        if (userId > 0) {
+                                try (PreparedStatement ps = conn.prepareStatement("INSERT INTO Admin(userId) VALUES(?)")) {
+                                        ps.setInt(1, userId);
+                                        ps.executeUpdate();
+                                }
+                                createdAdminUserIds.add(userId);
+                        }
+                }
         }
 
         private long findCustomerIdByUsername(String username) throws Exception {
@@ -133,6 +172,10 @@ class BankingApiEndpointsTests {
                 String authUser = "seed_" + ts;
                 String authPass = "seed@123";
                 createSeedCustomer(authUser, authPass);
+
+                String adminUser = "admin_" + ts;
+                String adminPass = "admin@123";
+                createSeedAdmin(adminUser, adminPass);
 
                 String targetUser = "billGates_" + ts;
                 String initialPass = "bill@123";
@@ -244,33 +287,33 @@ class BankingApiEndpointsTests {
                 System.out.println("[STEP 7 PASS] POST /customer/request/creditcard/" + customerId + " -> requestId=" + cardRequestId);
 
                 // 8. Admin endpoints: approve Loan, reject CreditCard, view deposits &
-                // withdrawals
+                // withdrawals (must use Admin role)
                 mockMvc.perform(put("/admin/approve/{customerId}/{requestType}/{requestId}",
                                 customerId, "Loan", loanRequestId)
-                                .header(HttpHeaders.AUTHORIZATION, basicAuth(authUser, authPass)))
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
                                 .andExpect(status().isOk());
                 System.out.println("[STEP 8a PASS] PUT /admin/approve Loan");
 
                 mockMvc.perform(put("/admin/reject/{customerId}/{requestType}/{requestId}",
                                 customerId, "CreditCard", cardRequestId)
-                                .header(HttpHeaders.AUTHORIZATION, basicAuth(authUser, authPass)))
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
                                 .andExpect(status().isOk());
                 System.out.println("[STEP 8b PASS] PUT /admin/reject CreditCard");
 
                 mockMvc.perform(get("/admin/customerDetails")
-                                .header(HttpHeaders.AUTHORIZATION, basicAuth(authUser, authPass)))
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
                                 .andExpect(status().isOk())
                                 .andExpect(content().string(containsString(authUser)))
                                 .andExpect(content().string(containsString(targetUser)));
                 System.out.println("[STEP 8c PASS] GET /admin/customerDetails");
 
                 mockMvc.perform(get("/admin/deposits")
-                                .header(HttpHeaders.AUTHORIZATION, basicAuth(authUser, authPass)))
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
                                 .andExpect(status().isOk());
                 System.out.println("[STEP 8d PASS] GET /admin/deposits");
 
                 mockMvc.perform(get("/admin/withdrawals")
-                                .header(HttpHeaders.AUTHORIZATION, basicAuth(authUser, authPass)))
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
                                 .andExpect(status().isOk());
                 System.out.println("[STEP 8e PASS] GET /admin/withdrawals");
 
@@ -342,5 +385,29 @@ class BankingApiEndpointsTests {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.username").value(username));
                 System.out.println("[JWT STEP 3b PASS] GET /customer/id/" + customerId + " with Bearer JWT");
+        }
+
+        @Test
+        void customerCannotAccessAdminEndpointsReturns403() throws Exception {
+                long ts = System.currentTimeMillis();
+                String custUser = "role_cust_" + ts;
+                String custPass = "cust@123";
+                createSeedCustomer(custUser, custPass);
+
+                String adminUser = "role_admin_" + ts;
+                String adminPass = "admin@123";
+                createSeedAdmin(adminUser, adminPass);
+
+                // Customer should be forbidden (403) on /admin/**
+                mockMvc.perform(get("/admin/customerDetails")
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(custUser, custPass)))
+                                .andExpect(status().isForbidden());
+                System.out.println("[ROLE PASS] Customer blocked from GET /admin/customerDetails with 403");
+
+                // Admin should succeed (200)
+                mockMvc.perform(get("/admin/customerDetails")
+                                .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
+                                .andExpect(status().isOk());
+                System.out.println("[ROLE PASS] Admin allowed on GET /admin/customerDetails with 200");
         }
 }
