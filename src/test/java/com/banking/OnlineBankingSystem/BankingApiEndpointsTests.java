@@ -24,6 +24,10 @@ import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -455,6 +459,110 @@ class BankingApiEndpointsTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value(userB));
         System.out.println("[OWNERSHIP PASS] Customer B allowed on own account with 200");
+    }
+
+    @Test
+    void withdrawInsufficientFundsFailsAndPreservesBalance() throws Exception {
+        long ts = System.currentTimeMillis();
+        String user = "insuff_" + ts;
+        String pass = "pass@123";
+        long customerId = createSeedCustomer(user, pass);
+
+        String depositJson = """
+                {
+                    "customerId": %d,
+                    "depositAmount": 100.0
+                }
+                """.formatted(customerId);
+        mockMvc.perform(put("/customer/deposit/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(depositJson))
+                .andExpect(status().isOk());
+
+        String withdrawJson = """
+                {
+                    "customerId": %d,
+                    "withdrawalAmount": 250.0
+                }
+                """.formatted(customerId);
+        mockMvc.perform(put("/customer/withdraw/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(withdrawJson))
+                .andExpect(status().isBadRequest());
+
+        // Balance must remain 100.0
+        mockMvc.perform(get("/customer/id/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(100.0));
+        System.out.println("[INSUFFICIENT FUNDS PASS] Rejected 250.0 withdraw and kept balance 100.0");
+    }
+
+    @Test
+    void concurrentWithdrawalsCannotOverdraft() throws Exception {
+        long ts = System.currentTimeMillis();
+        String user = "race_" + ts;
+        String pass = "pass@123";
+        long customerId = createSeedCustomer(user, pass);
+
+        String depositJson = """
+                {
+                    "customerId": %d,
+                    "depositAmount": 500.0
+                }
+                """.formatted(customerId);
+        mockMvc.perform(put("/customer/deposit/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(depositJson))
+                .andExpect(status().isOk());
+
+        String withdrawJson = """
+                {
+                    "customerId": %d,
+                    "withdrawalAmount": 400.0
+                }
+                """.formatted(customerId);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        java.util.concurrent.Callable<Integer> withdrawTask = () -> {
+            ready.countDown();
+            start.await();
+            return mockMvc.perform(put("/customer/withdraw/{customerId}", customerId)
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(withdrawJson))
+                    .andReturn()
+                    .getResponse()
+                    .getStatus();
+        };
+
+        Future<Integer> f1 = pool.submit(withdrawTask);
+        Future<Integer> f2 = pool.submit(withdrawTask);
+        ready.await();
+        start.countDown();
+
+        int s1 = f1.get();
+        int s2 = f2.get();
+        pool.shutdown();
+
+        // Exactly one must succeed (200) and one must fail (400)
+        org.junit.jupiter.api.Assertions.assertTrue(
+                (s1 == 200 && s2 == 400) || (s1 == 400 && s2 == 200),
+                "Expected one 200 and one 400, got: " + s1 + " and " + s2);
+
+        // Final balance must be 100.0 (never negative)
+        mockMvc.perform(get("/customer/id/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balance").value(100.0));
+        System.out.println("[CONCURRENCY PASS] Simultaneous 400.0 withdrawals -> statuses (" + s1 + ", " + s2
+                + "), final balance 100.0");
     }
 
 }

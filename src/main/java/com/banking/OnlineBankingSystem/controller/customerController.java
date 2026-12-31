@@ -127,9 +127,12 @@ public class customerController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         Customer requiredCustomer=customerService.getCustomerById(customerId); //we get the required customer based on id.
+        if(requiredCustomer==null){
+            return ResponseEntity.notFound().build();
+        }
         Deposit customerDeposit=customerService.depositMoney(requiredCustomer,newDeposit.getDepositAmount());//now we deposit money in user's account.
         if(customerDeposit==null){
-            return ResponseEntity.notFound().build();
+            return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(customerDeposit);
     }
@@ -141,9 +144,12 @@ public class customerController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         Customer requiredCustomer=customerService.getCustomerById(customerId); //we get the required customer based on id.
-        Withdraw customerWithdrawal=customerService.withdrawMoney(requiredCustomer,newWithdrawal.getWithdrawalAmount());//now we deposit money in user's account.
-        if(customerWithdrawal==null){
+        if(requiredCustomer==null){
             return ResponseEntity.notFound().build();
+        }
+        Withdraw customerWithdrawal=customerService.withdrawMoney(requiredCustomer,newWithdrawal.getWithdrawalAmount());//now we withdraw money from user's account.
+        if(customerWithdrawal==null){
+            return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(customerWithdrawal);
     }

@@ -305,29 +305,43 @@ public class customerDAOJDBCImplementation implements customerDAO {
     }
 
     // THIS METHOD USES Deposit CLASS OBJECTS AS WELL.(DOES UPDATE TO
-    // Deposits,Customer table) and returns a deposit object.
+    // Deposit,Customer table IN ONE TRANSACTION) and returns a deposit object.
     @Override
     public Deposit depositMoney(Customer customer, double amount) {
+        if (customer == null || amount <= 0) {
+            return null;
+        }
 
-        // BASIC UPDATE IN Customer table.
-        Customer newCustomer = new Customer(customer.getUsername(), customer.getPassword());
-        newCustomer.setBalance(customer.getBalance() + amount);
-        customer = updateCustomerBalance(customer.getCustomerId(), newCustomer); // now customer table is updated.
+        // query to add deposit amount directly in Customer table and record it in Deposit table.
+        String updateCustomerBalance = "update Customer set balance = balance + ? where customerId = ?";
+        String insertDeposit = "insert into Deposit(customerId,depositAmount) values(?,?)";
 
-        // update RELATED TO deposits table.
-        String deposit = "insert into Deposit(customerId,depositAmount) values(?,?)";
         try (Connection conn = dbConnecter.createConnection();) {
+            if (conn == null) {
+                return null;
+            }
             conn.setAutoCommit(false);
-            try (PreparedStatement psDeposit = conn.prepareStatement(deposit);) {
+            try (PreparedStatement psUpdate = conn.prepareStatement(updateCustomerBalance);
+                    PreparedStatement psDeposit = conn.prepareStatement(insertDeposit);) {
+
+                // update balance in Customer table.
+                psUpdate.setDouble(1, amount);
+                psUpdate.setLong(2, customer.getCustomerId());
+                if (psUpdate.executeUpdate() == 0) {
+                    conn.rollback();
+                    return null;
+                }
+
+                // update RELATED TO Deposit table.
                 psDeposit.setLong(1, customer.getCustomerId());
                 psDeposit.setDouble(2, amount);
                 int success = psDeposit.executeUpdate();
                 if (success != 0) {
                     Deposit newDeposit = new Deposit(customer.getCustomerId(), amount);
                     conn.commit();
-                    return newDeposit; // now returning the new saved customer deposit data which was saved to deposits
-                                       // table.
+                    return newDeposit; // now returning the new saved customer deposit data which was saved to Deposit table.
                 }
+                conn.rollback();
             } catch (SQLException sqe) {
                 // If ANY query fails, we roll back to prevent half-created accounts
                 System.out.println("Error while adding the deposit. rolling back changes");
@@ -342,42 +356,52 @@ public class customerDAOJDBCImplementation implements customerDAO {
         }
         // if nothing happens.
         return null;
-
     }
 
     // THIS METHOD USES Withdraw CLASS OBJECTS AS WELL.(DOES UPDATE TO
-    // Withdrawals.json and customerDetails.json) and returns a withdraw class
-    // object.
+    // Withdraw,Customer table IN ONE TRANSACTION WITH ATOMIC BALANCE CHECK) and returns a withdraw object.
     @Override
     public Withdraw withdrawMoney(Customer customer, double amount) {
+        if (customer == null || amount <= 0) {
+            return null;
+        }
 
-        // BASIC UPDATE IN customer table.
-        Customer newCustomer = new Customer(customer.getUsername(), customer.getPassword());
-
-        // ELSE CONTINUE.
-        newCustomer.setBalance(customer.getBalance() - amount);
-        customer = updateCustomerBalance(customer.getCustomerId(), newCustomer); // now customer table is updated.
-
-        // update RELATED TO withdraw table.
+        // check balance >= amount inside SQL itself so two concurrent withdrawals cannot overdraft.
+        String updateCustomerBalance = "update Customer set balance = balance - ? where customerId = ? and balance >= ?";
         String withdraw = "insert into Withdraw(customerId,withdrawalAmount) values(?,?)";
+
         try (Connection conn = dbConnecter.createConnection();) {
+            if (conn == null) {
+                return null;
+            }
             conn.setAutoCommit(false);
-            try (PreparedStatement psWithdraw = conn.prepareStatement(withdraw);) {
+            try (PreparedStatement psUpdate = conn.prepareStatement(updateCustomerBalance);
+                    PreparedStatement psWithdraw = conn.prepareStatement(withdraw);) {
+
+                // update balance in Customer table only if enough balance is available.
+                psUpdate.setDouble(1, amount);
+                psUpdate.setLong(2, customer.getCustomerId());
+                psUpdate.setDouble(3, amount);
+                if (psUpdate.executeUpdate() == 0) {
+                    // insufficient balance or customer not found.
+                    conn.rollback();
+                    return null;
+                }
+
+                // update RELATED TO Withdraw table.
                 psWithdraw.setLong(1, customer.getCustomerId());
                 psWithdraw.setDouble(2, amount);
                 int success = psWithdraw.executeUpdate();
                 if (success != 0) {
                     Withdraw newWithdrawal = new Withdraw(customer.getCustomerId(), amount);
                     conn.commit();
-                    return newWithdrawal; // now returning the new saved customer data which was saved to Withdraw
-                                          // table.
+                    return newWithdrawal; // now returning the new saved customer data which was saved to Withdraw table.
                 }
-
+                conn.rollback();
             } catch (SQLException sqe) {
                 // If ANY query fails, we roll back to prevent half-created accounts
                 System.out.println("Error while doing the withdrawal. rolling back changes");
                 conn.rollback();
-
                 sqe.printStackTrace();
             } finally {
                 conn.setAutoCommit(true);

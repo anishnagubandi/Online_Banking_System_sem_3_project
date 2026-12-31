@@ -87,8 +87,12 @@ public class customerService {
     // to do a withdrawal for a customer.
     public Withdraw withdrawMoney(Customer customer, double amount) {
         // to check if customer exists.
-        if (!customerDAO.isCustomerValid(customer.getCustomerId())) {
+        if (customer == null || !customerDAO.isCustomerValid(customer.getCustomerId())) {
             return null;// if customer does not exist.
+        }
+        if (amount <= 0) {
+            System.out.println("Invalid withdrawal amount has been typed.please try again");
+            return null;
         }
         // A CHECK IF WITHDRAWAL IS POSSIBLE USING CURRENT BALANCE.
         if (customer.getBalance() - amount < 0.0) {
