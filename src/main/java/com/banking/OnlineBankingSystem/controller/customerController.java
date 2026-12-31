@@ -1,12 +1,16 @@
 package com.banking.OnlineBankingSystem.controller;
 
+import com.banking.OnlineBankingSystem.DAO.userDAO;
 import com.banking.OnlineBankingSystem.model.Customer;
 import com.banking.OnlineBankingSystem.model.Deposit;
+import com.banking.OnlineBankingSystem.model.UserPrincipal;
 import com.banking.OnlineBankingSystem.model.Withdraw;
 import com.banking.OnlineBankingSystem.model.serviceRequest;
 import com.banking.OnlineBankingSystem.service.customerService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -17,9 +21,23 @@ import java.util.List;
 public class customerController {
 
     private final customerService customerService; //to use the customerService class.
+    private final userDAO userDAO;
 
-    public customerController(customerService customerService){
+    public customerController(customerService customerService, userDAO userDAO){
         this.customerService=customerService;
+        this.userDAO=userDAO;
+    }
+
+    // Allows access if the authenticated user is an Admin or owns the requested customerId.
+    private boolean canCurrentUserAccessCustomer(long customerId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof UserPrincipal principal)) {
+            return false;
+        }
+        if ("Admin".equals(principal.getRole())) {
+            return true;
+        }
+        return userDAO.doesUserOwnCustomer(principal.getUserId(), customerId);
     }
 
     //CREATING A CUSTOMER.
@@ -39,6 +57,9 @@ public class customerController {
     //DELETING A CUSTOMER ALONG WITH CUSTOMER HISTORY.
     @DeleteMapping("/delete/{customerId}")
     public ResponseEntity<Void> deleteCustomer(@PathVariable long customerId){
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         boolean deleted=customerService.deleteCustomer(customerId);
 
         //now check if deletion is successful.
@@ -61,6 +82,9 @@ public class customerController {
     //getting a customer using a customerId.
     @GetMapping("/id/{customerId}")
     public ResponseEntity<Customer> getCustomerById(@PathVariable long customerId){
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         Customer customer=customerService.getCustomerById(customerId);
         if(customer==null){
             return ResponseEntity.notFound().build();
@@ -85,6 +109,9 @@ public class customerController {
     //UPDATING A CUSTOMER'S PASSWORD.
     @PutMapping("/id/{customerId}/{oldPassword}/{newPassword}")
     public ResponseEntity<Void> updateCustomerPassword(@PathVariable long customerId,@PathVariable String oldPassword,@PathVariable String newPassword){
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         boolean success=customerService.updateCustomerPassword(customerId,oldPassword,newPassword);
         //if password update was successful.
         if(!success){
@@ -96,6 +123,9 @@ public class customerController {
     //we use this when a customer wants to deposit money into his account based on customerId.
     @PutMapping("/deposit/{customerId}")
     public ResponseEntity<Deposit> DepositByCustomer(@PathVariable long customerId,@RequestBody Deposit newDeposit) throws IOException {
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         Customer requiredCustomer=customerService.getCustomerById(customerId); //we get the required customer based on id.
         Deposit customerDeposit=customerService.depositMoney(requiredCustomer,newDeposit.getDepositAmount());//now we deposit money in user's account.
         if(customerDeposit==null){
@@ -107,6 +137,9 @@ public class customerController {
     //we use this when a customer wants to withdraw money from his account based on customerId.
     @PutMapping("/withdraw/{customerId}")
     public ResponseEntity<Withdraw> WithdrawalByCustomer(@PathVariable long customerId, @RequestBody Withdraw newWithdrawal) throws IOException {
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         Customer requiredCustomer=customerService.getCustomerById(customerId); //we get the required customer based on id.
         Withdraw customerWithdrawal=customerService.withdrawMoney(requiredCustomer,newWithdrawal.getWithdrawalAmount());//now we deposit money in user's account.
         if(customerWithdrawal==null){
@@ -118,6 +151,9 @@ public class customerController {
     //customer uses this method to create a loan request
     @PostMapping("/request/loan/{customerId}")
     public ResponseEntity<serviceRequest> createLoanRequest(@PathVariable long customerId, @RequestBody serviceRequest request) {
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         serviceRequest created = customerService.createLoanRequest(customerId, request.getAmount());
         if (created == null) {
             return ResponseEntity.notFound().build();
@@ -128,6 +164,9 @@ public class customerController {
     //customer uses this method to create a credit card request
     @PostMapping("/request/creditcard/{customerId}")
     public ResponseEntity<serviceRequest> createCreditCardRequest(@PathVariable long customerId, @RequestBody serviceRequest request) {
+        if(!canCurrentUserAccessCustomer(customerId)){
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         serviceRequest created = customerService.createCreditCardRequest(customerId, request.getAmount());
         if (created == null) {
             return ResponseEntity.notFound().build();

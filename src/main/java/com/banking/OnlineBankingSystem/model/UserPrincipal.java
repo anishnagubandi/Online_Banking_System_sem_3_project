@@ -16,6 +16,14 @@ public class UserPrincipal implements UserDetails {
         this.user=user;
     }
 
+    public int getUserId() {
+        return user.getUserId();
+    }
+
+    public String getRole() {
+        return user.getRole();
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         String role = (user.getRole() != null && !user.getRole().isBlank()) ? user.getRole() : "USER";

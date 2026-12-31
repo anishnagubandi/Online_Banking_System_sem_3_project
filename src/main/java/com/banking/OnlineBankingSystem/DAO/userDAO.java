@@ -54,4 +54,24 @@ public class userDAO{
         }
         return null;
     }
+
+    // Returns true if the given userId owns the specified customerId record in the Customer table.
+    public boolean doesUserOwnCustomer(int userId, long customerId) {
+        String query = "SELECT 1 FROM Customer WHERE customerId = ? AND userId = ?";
+        try (Connection conn = dbConnecter.createConnection()) {
+            if (conn == null) {
+                return false;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(query)) {
+                ps.setLong(1, customerId);
+                ps.setInt(2, userId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next();
+                }
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+        return false;
+    }
 }
