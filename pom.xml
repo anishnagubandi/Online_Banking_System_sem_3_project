@@ -92,6 +92,12 @@
 				<scope>runtime</scope>
 				</dependency>
 
+				<!-- Added because CI failed with "Table 'bankingdb.User' doesn't exist": without spring-boot-starter-jdbc, Spring doesn't set up its own DB connection (DataSource) so Flyway never runs on startup. On my PC everything worked before only because I had already created the tables manually with create.sql and databaseConnection connected straight to them using DriverManager—so we never noticed Flyway wasn't running until GitHub Actions started with an empty database. -->
+				<dependency>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-jdbc</artifactId>
+				</dependency>
+
 				<!-- Flyway versioned database migrations -->
 				<dependency>
 					<groupId>org.flywaydb</groupId>
