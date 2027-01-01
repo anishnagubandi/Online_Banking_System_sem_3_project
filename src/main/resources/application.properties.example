@@ -4,7 +4,10 @@ server.port=8084
 # Replace with your own long random secret key for signing JWTs
 jwt.secret=CHANGE_ME_TO_A_LONG_RANDOM_SECRET_KEY
 
-# MySQL Database Configuration (matches src/main/resources/create.sql)
-spring.datasource.url=jdbc:mysql://localhost:3306/bankingdb
+# MySQL Database Configuration (Flyway creates tables automatically on startup)
+spring.datasource.url=jdbc:mysql://localhost:3306/bankingdb?createDatabaseIfNotExist=true
 spring.datasource.username=YOUR_MYSQL_USERNAME
 spring.datasource.password=YOUR_MYSQL_PASSWORD
+
+spring.flyway.enabled=true
+spring.flyway.baseline-on-migrate=true

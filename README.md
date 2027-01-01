@@ -82,9 +82,11 @@ git clone https://github.com/anishnagubandi/Online_Banking_System_sem_3_project.
 cd Online_Banking_System_sem_3_project
 ```
 
-### 3) Start MySQL & Create the Database
+### 3) Start MySQL (Migrations Run Automatically via Flyway)
 - Make sure your MySQL server is running first (if using WSL: `wsl -u root service mysql start`).
-- Run `src/main/resources/create.sql` in MySQL to create the `bankingdb` schema and tables.
+- **You do not need to run `.sql` files manually anymore.** On startup, Flyway automatically creates `bankingdb` (via `?createDatabaseIfNotExist=true`) and runs versioned migrations from `src/main/resources/db/migration/` without wiping existing data.
+- **Adding future migrations:** Place new `.sql` files in `src/main/resources/db/migration/` using Flyway's required naming format `V<version>__<description>.sql` (capital `V` and **two** underscores `__`, e.g., `V1__create_v1.sql`, `V2__add_column.sql`).
+- *(The original manual script is still kept in `src/main/resources/create.sql` for reference.)*
 
 ### 4) Configure Local Credentials (Ignored by Git)
 - Copy `src/main/resources/application.properties.example` to `src/main/resources/application.properties`.
