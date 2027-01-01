@@ -73,10 +73,16 @@ public class customerDAOJDBCImplementation implements customerDAO {
                 // Sync the generated DB userId onto the Java object so API responses don't
                 // return 0
                 newCustomer.setUserId(user_id);
-                try (PreparedStatement ps1 = conn.prepareStatement(customer);) {
+                try (PreparedStatement ps1 = conn.prepareStatement(customer, Statement.RETURN_GENERATED_KEYS);) {
                     ps1.setInt(1, user_id);
                     ps1.setDouble(2, newCustomer.getBalance());// starting balance is 0.0 for every customer.
                     ps1.executeUpdate();
+                    // Sync the DB auto-generated customerId onto the Java object so it matches MySQL
+                    try (ResultSet keys = ps1.getGeneratedKeys()) {
+                        if (keys.next()) {
+                            newCustomer.setCustomerId(keys.getLong(1));
+                        }
+                    }
                 } catch (SQLException sqe) {
                     // If ANY query fails, we roll back to prevent half-created accounts
                     System.out.println("Error while creating the customer prepareStatement. rolling back changes");
