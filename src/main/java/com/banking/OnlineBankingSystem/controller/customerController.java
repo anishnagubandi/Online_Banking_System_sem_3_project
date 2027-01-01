@@ -2,7 +2,9 @@ package com.banking.OnlineBankingSystem.controller;
 
 import com.banking.OnlineBankingSystem.DAO.userDAO;
 import com.banking.OnlineBankingSystem.model.Customer;
+import com.banking.OnlineBankingSystem.model.CustomerResponse;
 import com.banking.OnlineBankingSystem.model.Deposit;
+import com.banking.OnlineBankingSystem.model.PasswordUpdateRequest;
 import com.banking.OnlineBankingSystem.model.UserPrincipal;
 import com.banking.OnlineBankingSystem.model.Withdraw;
 import com.banking.OnlineBankingSystem.model.serviceRequest;
@@ -42,15 +44,26 @@ public class customerController {
 
     //CREATING A CUSTOMER.
     @PostMapping("/register")
-    public ResponseEntity<Customer> createCustomer(@RequestBody Customer customer){
+    public ResponseEntity<CustomerResponse> createCustomer(@RequestBody Customer customer){
+        if(customer == null || customer.getUsername() == null || customer.getUsername().isBlank()
+                || customer.getPassword() == null || customer.getPassword().isBlank()){
+            throw new IllegalArgumentException("Username and password are required.");
+        }
         Customer createdCustomer=customerService.createCustomer(customer);
-        return new ResponseEntity<>(createdCustomer, HttpStatus.CREATED);
+        if(createdCustomer==null){
+            throw new IllegalArgumentException("Could not register customer.");
+        }
+        return new ResponseEntity<>(CustomerResponse.from(createdCustomer), HttpStatus.CREATED);
     }
 
     //method to LOG IN
     @PostMapping("/login")
-    public String login(@RequestBody Customer customer){
-        return customerService.verifyLogin(customer);
+    public ResponseEntity<String> login(@RequestBody Customer customer){
+        if(customer == null || customer.getUsername() == null || customer.getUsername().isBlank()
+                || customer.getPassword() == null || customer.getPassword().isBlank()){
+            throw new IllegalArgumentException("Username and password are required.");
+        }
+        return ResponseEntity.ok(customerService.verifyLogin(customer));
     }
     //DELETE METHODS.
 
@@ -81,7 +94,7 @@ public class customerController {
     */
     //getting a customer using a customerId.
     @GetMapping("/id/{customerId}")
-    public ResponseEntity<Customer> getCustomerById(@PathVariable long customerId){
+    public ResponseEntity<CustomerResponse> getCustomerById(@PathVariable long customerId){
         if(!canCurrentUserAccessCustomer(customerId)){
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -89,7 +102,7 @@ public class customerController {
         if(customer==null){
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(customer);
+        return ResponseEntity.ok(CustomerResponse.from(customer));
     }
 
     //UPDATE related methods.
@@ -106,16 +119,18 @@ public class customerController {
     }
 
      */
-    //UPDATING A CUSTOMER'S PASSWORD.
-    @PutMapping("/id/{customerId}/{oldPassword}/{newPassword}")
-    public ResponseEntity<Void> updateCustomerPassword(@PathVariable long customerId,@PathVariable String oldPassword,@PathVariable String newPassword){
+    //UPDATING A CUSTOMER'S PASSWORD (credentials sent in JSON body, not URL path).
+    @PutMapping("/id/{customerId}/password")
+    public ResponseEntity<Void> updateCustomerPassword(@PathVariable long customerId, @RequestBody PasswordUpdateRequest request){
         if(!canCurrentUserAccessCustomer(customerId)){
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        boolean success=customerService.updateCustomerPassword(customerId,oldPassword,newPassword);
-        //if password update was successful.
+        if(request == null || request.getOldPassword() == null || request.getNewPassword() == null || request.getNewPassword().isBlank()){
+            return ResponseEntity.badRequest().build();
+        }
+        boolean success=customerService.updateCustomerPassword(customerId, request.getOldPassword(), request.getNewPassword());
         if(!success){
-            return ResponseEntity.notFound().build();//we get a (error 404).
+            return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.noContent().build(); // (204 no content) is returned on success.
     }
@@ -126,13 +141,16 @@ public class customerController {
         if(!canCurrentUserAccessCustomer(customerId)){
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
+        if(newDeposit == null || newDeposit.getDepositAmount() <= 0){
+            throw new IllegalArgumentException("Deposit amount must be greater than 0.");
+        }
         Customer requiredCustomer=customerService.getCustomerById(customerId); //we get the required customer based on id.
         if(requiredCustomer==null){
             return ResponseEntity.notFound().build();
         }
         Deposit customerDeposit=customerService.depositMoney(requiredCustomer,newDeposit.getDepositAmount());//now we deposit money in user's account.
         if(customerDeposit==null){
-            return ResponseEntity.badRequest().build();
+            throw new IllegalArgumentException("Deposit could not be completed.");
         }
         return ResponseEntity.ok(customerDeposit);
     }
@@ -143,13 +161,16 @@ public class customerController {
         if(!canCurrentUserAccessCustomer(customerId)){
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
+        if(newWithdrawal == null || newWithdrawal.getWithdrawalAmount() <= 0){
+            throw new IllegalArgumentException("Withdrawal amount must be greater than 0.");
+        }
         Customer requiredCustomer=customerService.getCustomerById(customerId); //we get the required customer based on id.
         if(requiredCustomer==null){
             return ResponseEntity.notFound().build();
         }
         Withdraw customerWithdrawal=customerService.withdrawMoney(requiredCustomer,newWithdrawal.getWithdrawalAmount());//now we withdraw money from user's account.
         if(customerWithdrawal==null){
-            return ResponseEntity.badRequest().build();
+            throw new IllegalArgumentException("Insufficient balance or invalid withdrawal.");
         }
         return ResponseEntity.ok(customerWithdrawal);
     }
@@ -159,6 +180,9 @@ public class customerController {
     public ResponseEntity<serviceRequest> createLoanRequest(@PathVariable long customerId, @RequestBody serviceRequest request) {
         if(!canCurrentUserAccessCustomer(customerId)){
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        if(request == null || request.getAmount() <= 0){
+            throw new IllegalArgumentException("Loan amount must be greater than 0.");
         }
         serviceRequest created = customerService.createLoanRequest(customerId, request.getAmount());
         if (created == null) {
@@ -172,6 +196,9 @@ public class customerController {
     public ResponseEntity<serviceRequest> createCreditCardRequest(@PathVariable long customerId, @RequestBody serviceRequest request) {
         if(!canCurrentUserAccessCustomer(customerId)){
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        if(request == null || request.getAmount() <= 0){
+            throw new IllegalArgumentException("Credit card request amount must be greater than 0.");
         }
         serviceRequest created = customerService.createCreditCardRequest(customerId, request.getAmount());
         if (created == null) {

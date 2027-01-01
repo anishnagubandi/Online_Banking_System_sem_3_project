@@ -34,8 +34,31 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * Automated MockMvc tests covering the endpoints documented in DemoFile
- * as well as Spring Security (database + BCrypt) authentication.
+ * Automated MockMvc tests covering the endpoints documented in TESTING.md
+ * as well as Spring Security (database + BCrypt + JWT + roles + ownership).
+ *
+ * Tests included (what each checks and why it was created):
+ * 1. unauthenticatedRequestReturns401 - blocks GET / without credentials (401).
+ *    Why: verifies Spring Security does not leave protected routes open by default.
+ * 2. wrongPasswordReturns401 - blocks GET / with wrong Basic Auth password (401).
+ *    Why: confirms BCrypt verification rejects invalid credentials.
+ * 3. authenticatedGreetWithDatabaseBcryptUserSucceeds - allows GET / with valid DB + BCrypt Basic Auth (200).
+ *    Why: verifies database user lookup (userDAO + MyUserDetailsService) and BCrypt matching work end-to-end.
+ * 4. demoFileCustomerAndAdminEndpointsFlow - full Customer & Admin lifecycle (register without returning password,
+ *    get details, update password via JSON body, deposit, withdraw, loan/card requests, admin approve/reject/views, delete).
+ *    Why: automates all manual Postman checks from TESTING.md and catches regressions like missing DB IDs or leaked password hashes.
+ * 5. registerLoginAndAccessProtectedEndpointWithJwt - registers, logs in to get a JWT, and accesses protected routes with Bearer token.
+ *    Why: verifies stateless JWT issuance (JWTService) and token validation (JwtFilter) work without resending passwords.
+ * 6. customerCannotAccessAdminEndpointsReturns403 - blocks Customer from /admin/** (403) while allowing Admin (200).
+ *    Why: ensures role-based access control prevents customers from using admin-only endpoints.
+ * 7. customerCannotAccessAnotherCustomersAccountReturns403 - blocks Customer A from Customer B's account (403) while allowing own account (200).
+ *    Why: prevents Insecure Direct Object Reference (IDOR) attacks where one customer accesses another customer's ID.
+ * 8. withdrawInsufficientFundsFailsAndPreservesBalance - rejects overdraft withdrawal (400) and keeps balance unchanged.
+ *    Why: ensures customers cannot withdraw more money than they have in their account.
+ * 9. concurrentWithdrawalsCannotOverdraft - fires two simultaneous withdrawals and verifies only one succeeds without overdrafting.
+ *    Why: proves the atomic SQL balance update prevents race conditions when two requests arrive at the same time.
+ * 10. invalidInputsAndBadLoginReturnConsistentJsonErrors - sends blank register fields, negative deposit, zero loan, and wrong login password.
+ *    Why: verifies input validation (400) and failed login handling (401) return clean JSON error messages instead of 500s.
  *
  * Requires MySQL (bankingdb) to be running with the schema from create.sql.
  */
@@ -201,7 +224,8 @@ class BankingApiEndpointsTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(createCustomerJson))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.username").value(targetUser));
+                .andExpect(jsonPath("$.username").value(targetUser))
+                .andExpect(jsonPath("$.password").doesNotExist());
         System.out.println("[STEP 1 PASS] POST /customer/register");
 
         long customerId = findCustomerIdByUsername(targetUser);
@@ -211,15 +235,23 @@ class BankingApiEndpointsTests {
         mockMvc.perform(get("/customer/id/{customerId}", customerId)
                 .header(HttpHeaders.AUTHORIZATION, basicAuth(targetUser, initialPass)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.username").value(targetUser));
+                .andExpect(jsonPath("$.username").value(targetUser))
+                .andExpect(jsonPath("$.password").doesNotExist());
         System.out.println("[STEP 2 PASS] GET /customer/id/" + customerId);
 
-        // 3. PUT /customer/id/{customerId}/{oldPassword}/{newPassword}
-        mockMvc.perform(put("/customer/id/{customerId}/{oldPassword}/{newPassword}",
-                customerId, initialPass, updatedPass)
-                .header(HttpHeaders.AUTHORIZATION, basicAuth(targetUser, initialPass)))
+        // 3. PUT /customer/id/{customerId}/password (passwords in JSON body, not URL)
+        String passwordUpdateJson = """
+                {
+                    "oldPassword": "%s",
+                    "newPassword": "%s"
+                }
+                """.formatted(initialPass, updatedPass);
+        mockMvc.perform(put("/customer/id/{customerId}/password", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(targetUser, initialPass))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(passwordUpdateJson))
                 .andExpect(status().isNoContent());
-        System.out.println("[STEP 3 PASS] PUT /customer/id/" + customerId + " (password updated)");
+        System.out.println("[STEP 3 PASS] PUT /customer/id/" + customerId + "/password (password updated)");
 
         // 4. PUT /customer/deposit/{customerId} (authenticating with updated password)
         String depositJson = """
@@ -311,7 +343,8 @@ class BankingApiEndpointsTests {
                 .header(HttpHeaders.AUTHORIZATION, basicAuth(adminUser, adminPass)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString(authUser)))
-                .andExpect(content().string(containsString(targetUser)));
+                .andExpect(content().string(containsString(targetUser)))
+                .andExpect(jsonPath("$[0].password").doesNotExist());
         System.out.println("[STEP 8c PASS] GET /admin/customerDetails");
 
         mockMvc.perform(get("/admin/deposits")
@@ -563,6 +596,45 @@ class BankingApiEndpointsTests {
                 .andExpect(jsonPath("$.balance").value(100.0));
         System.out.println("[CONCURRENCY PASS] Simultaneous 400.0 withdrawals -> statuses (" + s1 + ", " + s2
                 + "), final balance 100.0");
+    }
+
+    @Test
+    void invalidInputsAndBadLoginReturnConsistentJsonErrors() throws Exception {
+        // 1. Blank username/password on register -> 400 with JSON error
+        mockMvc.perform(post("/customer/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"\",\"password\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        long ts = System.currentTimeMillis();
+        String user = "val_" + ts;
+        String pass = "val@123";
+        long customerId = createSeedCustomer(user, pass);
+
+        // 2. Wrong password on /customer/login -> 401 with JSON error
+        mockMvc.perform(post("/customer/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"%s\",\"password\":\"wrongPass\"}".formatted(user)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").exists());
+
+        // 3. Negative deposit -> 400 with JSON error
+        mockMvc.perform(put("/customer/deposit/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"customerId\":%d,\"depositAmount\":-50.0}".formatted(customerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+
+        // 4. Zero loan amount -> 400 with JSON error
+        mockMvc.perform(post("/customer/request/loan/{customerId}", customerId)
+                .header(HttpHeaders.AUTHORIZATION, basicAuth(user, pass))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"type\":\"Loan\",\"amount\":0.0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+        System.out.println("[VALIDATION PASS] Blank register, bad login, negative deposit, and zero loan returned JSON errors");
     }
 
 }

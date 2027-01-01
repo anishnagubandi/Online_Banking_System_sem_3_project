@@ -1,6 +1,7 @@
 package com.banking.OnlineBankingSystem.controller;
 
 import com.banking.OnlineBankingSystem.model.Customer;
+import com.banking.OnlineBankingSystem.model.CustomerResponse;
 import com.banking.OnlineBankingSystem.model.Deposit;
 import com.banking.OnlineBankingSystem.model.Withdraw;
 import com.banking.OnlineBankingSystem.service.AdminService;
@@ -40,12 +41,15 @@ public class AdminController {
      * @return List of Customers or 204 No Content.
      */
     @GetMapping("/customerDetails")
-    public ResponseEntity<List<Customer>> viewAllCustomers() {
+    public ResponseEntity<List<CustomerResponse>> viewAllCustomers() {
         List<Customer> customers = adminService.getAllCustomers();
         if (customers.isEmpty()) {
             return ResponseEntity.noContent().build();
         }
-        return ResponseEntity.ok(customers);
+        List<CustomerResponse> response = customers.stream()
+                .map(CustomerResponse::from)
+                .toList();
+        return ResponseEntity.ok(response);
     }
 
     /**

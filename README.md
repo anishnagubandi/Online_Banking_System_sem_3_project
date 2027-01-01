@@ -112,7 +112,7 @@ Base URL:
 | POST | `/customer/login` | Public | Authenticate customer and return a JWT token |
 | DELETE | `/customer/delete/{customerId}` | JWT / Basic | Delete customer account and history |
 | GET | `/customer/id/{customerId}` | JWT / Basic | Get customer details by ID |
-| PUT | `/customer/id/{customerId}/{oldPassword}/{newPassword}` | JWT / Basic | Update customer password |
+| PUT | `/customer/id/{customerId}/password` | JWT / Basic | Update customer password (JSON body) |
 | PUT | `/customer/deposit/{customerId}` | JWT / Basic | Deposit money |
 | PUT | `/customer/withdraw/{customerId}` | JWT / Basic | Withdraw money |
 | POST | `/customer/request/loan/{customerId}` | JWT / Basic | Create loan request |

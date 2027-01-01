@@ -49,8 +49,15 @@
   ```
 
 ### 4. Update Customer's Password
-- **Endpoint:** `PUT /customer/id/{customerId}/{oldPassword}/{newPassword}` *(noted as `PUT /id/{customerId}/{oldPassword}/{newPassword}` in `DemoFile`)*
-- **Description:** To allow the customer to update their password by giving `oldPassword`.
+- **Endpoint:** `PUT /customer/id/{customerId}/password`
+- **Description:** To allow the customer to update their password by sending `oldPassword` and `newPassword` in the JSON request body (keeping passwords out of URL paths/logs).
+- **Example JSON:**
+  ```json
+  {
+    "oldPassword": "currentPassword",
+    "newPassword": "newPassword"
+  }
+  ```
 - **Troubleshooting Note:**
   - **Problem:** Password update returned `404 Not Found` even when the correct `oldPassword` was provided.
   - **Cause:** `checkCustomerPassword()` in `customerDAOJDBCImplementation` compared `savedHash.equals(passwordEncoder.encode(currentPassword))`. Because BCrypt generates a new random seed on every `encode()` call, the two hashes never matched.
