@@ -1,0 +1,58 @@
+name: Java CI with Maven & MySQL
+
+# Trigger this workflow automatically on every push or pull request to main/master
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-and-test:
+    # Run on a fresh, isolated Ubuntu Linux VM (Virtual Machine: a temporary Ubuntu environment running on GitHub's servers just for this test run, like WSL, and deleted afterward)
+    runs-on: ubuntu-latest
+
+    # Start a temporary MySQL 8.0 container alongside the runner for integration tests
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_password
+          MYSQL_DATABASE: bankingdb
+        ports:
+          - 3306:3306
+        # Wait until MySQL is accepting connections before starting the test steps
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root -pci_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      # 1. Download the repository code onto the runner
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Install Java 21 (Temurin) and cache Maven dependencies for faster runs
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      # 3. Create application.properties from the example template using temporary CI-only values
+      - name: Prepare application.properties from example template
+        run: |
+          cp src/main/resources/application.properties.example src/main/resources/application.properties
+          sed -i 's/YOUR_MYSQL_USERNAME/root/g' src/main/resources/application.properties
+          sed -i 's/YOUR_MYSQL_PASSWORD/ci_password/g' src/main/resources/application.properties
+          sed -i 's/CHANGE_ME_TO_A_LONG_RANDOM_SECRET_KEY/CIOnlyTestSecretKeyForSpringBootTests123!/g' src/main/resources/application.properties
+
+      # 4. Give execute permission to the Maven wrapper script on Linux
+      - name: Make Maven wrapper executable
+        run: chmod +x mvnw
+
+      # 5. Compile the app, run Flyway migrations, and execute all JUnit/MockMvc tests
+      - name: Build and run tests
+        run: ./mvnw test

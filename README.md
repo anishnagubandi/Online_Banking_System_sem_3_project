@@ -93,9 +93,9 @@ cd Online_Banking_System_sem_3_project
 - Set your MySQL credentials (`spring.datasource.url`, `spring.datasource.username`, `spring.datasource.password`) and a strong `jwt.secret`.
 - *(Alternatively, you can provide `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` as environment variables—`databaseConnection.java` reads from both without hardcoding secrets.)*
 
-### 5) Build and Run
+### 5) Build, Test, and Run
 ```bash
-./mvnw clean install
+./mvnw test
 ./mvnw spring-boot:run
 ```
 
@@ -135,6 +135,9 @@ Base URL:
 ## Testing
 
 For detailed API endpoint testing notes, sample JSON payloads, and automated `MockMvc` test descriptions, refer to [TESTING.md](TESTING.md).
+
+### Continuous Integration (GitHub Actions)
+- [ci.yml](.github/workflows/ci.yml) automatically spins up a MySQL 8.0 service, configures `application.properties` from `application.properties.example`, runs Flyway migrations, and executes `./mvnw test` on every push and pull request to `main`/`master`.
 
 ---
 
