@@ -40,10 +40,9 @@ public class customerService {
 
     // CREATE
     public Customer createCustomer(Customer newCustomer) {
-        // check if customer exists.then create a new customer.
-        if (customerDAO.isCustomerValid(newCustomer.getCustomerId())) {
-            return null;// we return null if customer exists already.
-        }
+        // Note: Do not check isCustomerValid(newCustomer.getCustomerId()) here because MySQL
+        // assigns customerId via AUTO_INCREMENT (Java's in-memory counter could collide with an existing DB ID),
+        // and MySQL already enforces UNIQUE(username).
         // NOW CREATE A NEW CUSTOMER WITH GIVEN DETAILS.
         newCustomer.setBalance(0.0);
         return customerDAO.createCustomer(newCustomer);
