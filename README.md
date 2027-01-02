@@ -141,6 +141,33 @@ For detailed API endpoint testing notes, sample JSON payloads, and automated `Mo
 
 ---
 
+## Deployment, Health Checks & Logging
+
+- **Health Check:** `GET /actuator/health` (public, no login required) returns `{"status": "UP"}` when the application and MySQL database are reachable.
+- **Packaging as a Runnable JAR:**
+  ```bash
+  ./mvnw package
+  java -jar target/OnlineBankingSystem-0.0.1-SNAPSHOT.jar
+  ```
+- **Logging:** Configured via `logging.level.root` and `logging.level.com.banking.OnlineBankingSystem` in `application.properties`.
+
+---
+
+## Operational Limitations & Future Improvements
+
+> *This is a portfolio project developed on top of my Semester 3 academic project to practice Spring Boot, JDBC, Spring Security, and CI—not a live production banking service.*
+
+- **In-memory JWT signing key:** `JWTService` generates a new random key on startup, so issued tokens become invalid if the server restarts (moving to `@Value("${jwt.secret}")` would persist tokens across restarts).
+- **Direct JDBC connections in DAOs:** `databaseConnection` opens a new `DriverManager` connection per operation; migrating DAOs to Spring's HikariCP `DataSource` connection pool is a planned future improvement.
+- **Floating-point balances in Java:** MySQL uses `DECIMAL(10,2)`, while Java models still use `double` (switching Java models to `BigDecimal` would avoid rounding edge cases).
+- **Additional security features not yet added:**
+  - *Rate limiting:* Nothing currently blocks someone from sending repeated login guesses to `/customer/login`.
+  - *Token logout/revocation:* Once a JWT is issued, it stays valid until its 30-minute expiration (there is no logout blacklist to cancel a token early).
+  - *HTTPS encryption:* The server runs over plain HTTP (`localhost:8084`); HTTPS would be added via Spring Boot or a reverse proxy (like Nginx) when hosted publicly.
+- **No frontend UI yet:** Currently exposes a REST API only (tested via Postman and `MockMvc`); a web frontend can be added later.
+
+---
+
 ## Collaborators
 
 - **Mitansh Shringi** — Admin Controller and Service components  

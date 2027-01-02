@@ -43,7 +43,8 @@ public class securityConfig {
         // now to authorize it.
         http.authorizeHttpRequests(request -> request
                 .requestMatchers("/customer/login",
-                        "/customer/register")
+                        "/customer/register",
+                        "/actuator/health")
                 .permitAll()
                 .requestMatchers("/admin/**").hasAuthority("Admin")
                 .anyRequest().authenticated());

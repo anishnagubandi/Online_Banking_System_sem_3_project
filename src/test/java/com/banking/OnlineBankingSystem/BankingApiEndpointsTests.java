@@ -59,6 +59,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *    Why: proves the atomic SQL balance update prevents race conditions when two requests arrive at the same time.
  * 10. invalidInputsAndBadLoginReturnConsistentJsonErrors - sends blank register fields, negative deposit, zero loan, and wrong login password.
  *    Why: verifies input validation (400) and failed login handling (401) return clean JSON error messages instead of 500s.
+ * 11. actuatorHealthReturnsUp - calls GET /actuator/health without credentials and expects 200 UP.
+ *    Why: verifies the health check endpoint is reachable for monitoring without logging in.
  *
  * Requires MySQL (bankingdb) to be running with the schema from create.sql.
  */
@@ -635,6 +637,14 @@ class BankingApiEndpointsTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
         System.out.println("[VALIDATION PASS] Blank register, bad login, negative deposit, and zero loan returned JSON errors");
+    }
+
+    @Test
+    void actuatorHealthReturnsUp() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+        System.out.println("[HEALTH PASS] GET /actuator/health returned UP");
     }
 
 }
